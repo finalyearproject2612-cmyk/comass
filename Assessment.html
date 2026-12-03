@@ -40,9 +40,9 @@ overflow:auto;
 .timer{font-size:14px;opacity:.85;}
 .progressbar{flex:1;height:12px;margin-left:20px;background:rgba(255,255,255,0.1);border-radius:50px;overflow:hidden;position:relative;}
 .progress{height:100%;width:0%;background:linear-gradient(90deg,#00f5ff,#7b2ff7);border-radius:50px;transition:0.4s;}
-.question-area{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:20px;opacity:0;transform:translateY(20px);transition:all 0.6s ease;}
+.question-area{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:05px;opacity:0;transform:translateY(20px);transition:all 0.6s ease;}
 .question-area.show{opacity:1;transform:translateY(0);}
-.question{font-size:24px;font-weight:700;margin-bottom:20px;line-height:1.5;}
+.question{font-size:14px;font-weight:300;margin-bottom:20px;line-height:1.5;}
 input,textarea{width:100%;padding:14px;border:none;border-radius:15px;margin-top:12px;background:rgba(255,255,255,0.12);color:white;font-size:16px;outline:none;transition:0.3s;}
 input:focus,textarea:focus{background:rgba(255,255,255,0.2);}
 .options{margin-top:15px;text-align:left;width:100%;max-width:500px;}
@@ -185,6 +185,14 @@ font-size:12px;
 opacity:0.75;
 color:#cccccc;
 }
+
+.options input[type="radio"] {
+    width: auto;
+    margin-right: 10px;
+    accent-color: #00f5ff;
+}
+
+
 </style>
 </head>
 
@@ -209,12 +217,14 @@ color:#cccccc;
 </div>
 <div class="footer-text">
 VoxMentor AI - Advanced Communication Practice Platform<br>
-DEVELOPED BY - T. TamilSelvan, B.Sc Computer Science [SF], KASC, Batch : 2023 - 2026
 </div>
 </div>
 </div>
 
 <script>
+
+let activeRecognition = null;
+
 const supabaseClient = supabase.createClient(
   "https://rmmgttfsqtgafkfmjztl.supabase.co",
   "sb_publishable_men_Rj_NvpjM_ZQeZc_kIA_pFS6VIcg"
@@ -229,32 +239,61 @@ let reading=[],verbal=[],interview=[];
 let answers={reading:[],verbal:[],interview:[],scores:[],feedback:[],candidate:{}};
 
 // Load Questions
-async function loadQuestions(){
-  const r=await supabaseClient.from("reading_questions").select("*")
-  const v=await supabaseClient.from("verbal_questions").select("*")
-  const i=await supabaseClient.from("interview_questions").select("*")
-  reading=r.data; verbal=v.data; interview=i.data;
-  totalSteps=1+reading.length+verbal.length+interview.length+1;
-  render();
+async function loadQuestions() {
+    try {
+        const [r, v, i] = await Promise.all([
+            supabaseClient.from("reading_questions").select("*"),
+            supabaseClient.from("verbal_questions").select("*"),
+            supabaseClient.from("interview_questions").select("*")
+        ]);
+
+        if (r.error) throw r.error;
+        if (v.error) throw v.error;
+        if (i.error) throw i.error;
+
+        reading = r.data || [];
+        verbal = v.data || [];
+        interview = i.data || [];
+
+        totalSteps = 1 + reading.length + verbal.length + interview.length + 1;
+
+        render();
+
+    } catch (error) {
+        console.error("Question Loading Error:", error);
+        alert("Unable to load questions. Please check your Supabase connection and database permissions.");
+    }
 }
 
 // Timer
-function startTimer(){
-  clearInterval(timerInterval);
-  timeLeft = 30;
+function startTimer(duration = 30) {
 
-  timerInterval = setInterval(()=>{
-    timeLeft--;
+    clearInterval(timerInterval);
+
+    timeLeft = duration;
 
     document.getElementById("timer").innerText =
-      "00:" + String(timeLeft).padStart(2,'0');
+        "00:" + String(timeLeft).padStart(2, "0");
 
-    if(timeLeft<=0){
-      clearInterval(timerInterval);
-      next();
-    }
+    timerInterval = setInterval(() => {
 
-  },1000);
+        timeLeft--;
+
+        document.getElementById("timer").innerText =
+            "00:" + String(timeLeft).padStart(2, "0");
+
+        if (timeLeft <= 0) {
+
+            clearInterval(timerInterval);
+
+            if (activeRecognition) {
+                activeRecognition.stop();
+            }
+
+            next();
+        }
+
+    }, 1000);
 }
 function updateProgress(){document.getElementById("progress").style.width=((step/totalSteps)*100)+"%";}
 
@@ -295,11 +334,26 @@ function render(){
     let index=step-reading.length-1,q=verbal[index];
     content.innerHTML=`<div class="avatar">🤖</div><div class="question">${q.question}</div>
     <div class="options">
-    <label><input type="radio" name="v" value="${q.option1}"> ${q.option1}</label>
-    <label><input type="radio" name="v" value="${q.option2}"> ${q.option2}</label>
-    <label><input type="radio" name="v" value="${q.option3}"> ${q.option3}</label>
-    <label><input type="radio" name="v" value="${q.option4}"> ${q.option4}</label>
-    </div>
+    <label>
+        <input type="radio" name="v" value="Option1">
+        ${q.option1}
+    </label>
+
+    <label>
+        <input type="radio" name="v" value="Option2">
+        ${q.option2}
+    </label>
+
+    <label>
+        <input type="radio" name="v" value="Option3">
+        ${q.option3}
+    </label>
+
+    <label>
+        <input type="radio" name="v" value="Option4">
+        ${q.option4}
+    </label>
+</div>
     <div class="feedback" id="feedback"></div>`;
   } else if(step<=reading.length+verbal.length+interview.length){
     let index=step-reading.length-verbal.length-1,q=interview[index];
@@ -340,9 +394,41 @@ function prev(){if(step>0){step--;render();}}
 // Voice capture
 async function voiceReading(){
 
+const permitted = await requestMicPermission();
+
+if (!permitted) return;
+
+const SpeechRecognition =
+    window.SpeechRecognition || window.webkitSpeechRecognition;
+
+if (!SpeechRecognition) {
+    alert("Speech recognition is not supported in this browser. Please use Google Chrome.");
+    return;
+}
+
+activeRecognition = new SpeechRecognition();
+
+activeRecognition.lang = "en-US";
+activeRecognition.continuous = true;
+activeRecognition.interimResults = false;
+
+
+activeRecognition.onresult = function(event) {
+
+    let text = "";
+
+    for (let i = 0; i < event.results.length; i++) {
+        if (event.results[i].isFinal) {
+            text += event.results[i][0].transcript + " ";
+        }
+    }
+
+    // Display and save the recognized speech here.
+};
+
   await requestMicPermission();   // ask permission only first time
 
-  startTimer();   // timer starts after clicking start speaking
+  startTimer(60);   // timer starts after clicking start speaking
   visualizeWave();
 
   const recognition =
@@ -366,6 +452,39 @@ async function voiceReading(){
 
 }
 async function voiceInterview(){
+
+
+  const permitted = await requestMicPermission();
+
+if (!permitted) return;
+
+const SpeechRecognition =
+    window.SpeechRecognition || window.webkitSpeechRecognition;
+
+if (!SpeechRecognition) {
+    alert("Speech recognition is not supported in this browser. Please use Google Chrome.");
+    return;
+}
+
+activeRecognition = new SpeechRecognition();
+
+activeRecognition.lang = "en-US";
+activeRecognition.continuous = true;
+activeRecognition.interimResults = false;
+
+
+activeRecognition.onresult = function(event) {
+
+    let text = "";
+
+    for (let i = 0; i < event.results.length; i++) {
+        if (event.results[i].isFinal) {
+            text += event.results[i][0].transcript + " ";
+        }
+    }
+
+    // Display and save the recognized speech here.
+};
 
   await requestMicPermission();   // ask mic permission once
 
@@ -485,6 +604,29 @@ feedback = "Needs Improvement";
 /* -------------------------
 INTERVIEW COMMUNICATION
 ------------------------- */
+
+else if (step <= reading.length + verbal.length) {
+
+    let index = step - reading.length - 1;
+
+    let selected = document.querySelector(
+        'input[name="v"]:checked'
+    );
+
+    let q = verbal[index];
+
+    answers.verbal[index] = selected ? selected.value : "";
+
+    if (selected && selected.value === q.correct_option) {
+        score = 10;
+        feedback = "Correct Answer - Excellent!";
+    } else {
+        score = 0;
+        feedback = selected
+            ? "Incorrect Answer - Keep Practicing!"
+            : "No Answer Selected";
+    }
+}
 
 else if(step<=reading.length+verbal.length+interview.length){
 
@@ -608,7 +750,7 @@ doc.internal.pageSize.getHeight()-20
 );
 
 doc.text(
-"DEVELOPED BY - T. TamilSelvan, B.Sc Computer Science [SF], KASC, Batch : 2023 - 2026",
+"DEVELOPED BY - ASSESSMENT.HTML FILE ( 753 ) line",
 20,
 doc.internal.pageSize.getHeight()-12
 );
@@ -617,22 +759,28 @@ doc.internal.pageSize.getHeight()-12
 }
 
 loadQuestions();
-async function requestMicPermission(){
+async function requestMicPermission() {
 
-  if(micPermissionGranted) return;
+    if (micPermissionGranted) return true;
 
-  try{
+    try {
 
-    audioStream = await navigator.mediaDevices.getUserMedia({audio:true});
+        audioStream = await navigator.mediaDevices.getUserMedia({
+            audio: true
+        });
 
-    micPermissionGranted = true;
+        micPermissionGranted = true;
 
-  }catch(err){
+        return true;
 
-    alert("Microphone permission is required to continue.");
+    } catch (error) {
 
-  }
+        console.error("Microphone Error:", error);
 
+        alert("Please allow microphone access to continue.");
+
+        return false;
+    }
 }
 function returnHome(){
 
@@ -645,6 +793,19 @@ if(confirm("Are you sure you want to return to the home page?")){
 }
 
 }
+
+
+function stopRecognition() {
+
+    if (activeRecognition) {
+        activeRecognition.stop();
+        activeRecognition = null;
+    }
+
+    clearInterval(timerInterval);
+}
+
+
 </script>
 </body>
 
