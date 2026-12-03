@@ -20,6 +20,7 @@ body{background:#0f2027;color:white;overflow:hidden;}
 .glass-card h2{text-align:center;margin-bottom:20px;background:linear-gradient(45deg,#00f5ff,#7b2ff7);-webkit-background-clip:text;-webkit-text-fill-color:transparent;}
 .tabs{display:flex;justify-content:space-between;margin-bottom:20px;}
 .tab-btn{flex:1;margin:0 5px;padding:8px;border:none;border-radius:20px;cursor:pointer;background:linear-gradient(45deg,#00f5ff,#7b2ff7);color:white;}
+.tab-btn:hover{box-shadow:0 0 15px cyan;}
 input, textarea, select{width:100%;padding:8px;margin:5px 0;border:none;border-radius:8px;}
 button.action{padding:6px 15px;border:none;border-radius:15px;cursor:pointer;margin:5px 5px 5px 0;}
 .add-btn{background:#00cc99;color:white;}
@@ -32,12 +33,8 @@ button.action{padding:6px 15px;border:none;border-radius:15px;cursor:pointer;mar
 .modal-content button{width:100%;margin-top:10px;}
 .logout{text-align:center;margin-top:15px;cursor:pointer;opacity:0.7;}
 .logout:hover{opacity:1;}
-.search{margin-bottom:10px}
-.counter{font-size:12px;opacity:0.7;margin-bottom:10px}
-.notification{position:fixed;bottom:20px;right:20px;background:#00cc99;padding:10px 20px;border-radius:10px;display:none}
 </style>
 </head>
-
 <body>
 
 <div class="gradient-bg"></div>
@@ -48,21 +45,21 @@ button.action{padding:6px 15px;border:none;border-radius:15px;cursor:pointer;mar
 <h2>🤖 Ultra AI Admin Panel</h2>
 
 <div class="tabs">
-<button class="tab-btn" onclick="showTab('reading')">Reading</button>
-<button class="tab-btn" onclick="showTab('verbal')">Verbal</button>
-<button class="tab-btn" onclick="showTab('interview')">Interview</button>
+  <button class="tab-btn" onclick="showTab('reading')">Tongue twister</button>
+  <button class="tab-btn" onclick="showTab('verbal')">Verbal</button>
+  <button class="tab-btn" onclick="showTab('interview')">Reading</button>
 </div>
 
-<input class="search" id="searchBox" placeholder="Search questions..." onkeyup="filterQuestions()">
-<div class="counter" id="counter"></div>
-
+<!-- Reading Section -->
 <div id="reading">
-<textarea id="readingQ" placeholder="Enter Reading Question"></textarea>
+<textarea id="readingQ" placeholder="Enter Tongue twister Question"></textarea>
 <button class="action add-btn" onclick="addReading()">Add</button>
 <div id="readingList"></div>
 </div>
 
+<!-- Verbal Section -->
 <div id="verbal" style="display:none;">
+    <input id="vQ" placeholder="PARAGRAPH">
 <input id="vQ" placeholder="Question">
 <input id="o1" placeholder="Option1">
 <input id="o2" placeholder="Option2">
@@ -78,6 +75,7 @@ button.action{padding:6px 15px;border:none;border-radius:15px;cursor:pointer;mar
 <div id="verbalList"></div>
 </div>
 
+<!-- Interview Section -->
 <div id="interview" style="display:none;">
 <textarea id="interviewQ" placeholder="Enter Interview Question"></textarea>
 <button class="action add-btn" onclick="addInterview()">Add</button>
@@ -88,43 +86,37 @@ button.action{padding:6px 15px;border:none;border-radius:15px;cursor:pointer;mar
 </div>
 </div>
 
+<!-- Edit Modal -->
 <div class="modal" id="editModal">
-<div class="modal-content">
-<h3>Edit Question</h3>
-
-<div id="modalReading">
-<textarea id="editReadingText"></textarea>
-</div>
-
-<div id="modalVerbal">
-<input id="editVQ">
-<input id="editO1">
-<input id="editO2">
-<input id="editO3">
-<input id="editO4">
-<select id="editCorrect">
-<option>Option1</option>
-<option>Option2</option>
-<option>Option3</option>
-<option>Option4</option>
+  <div class="modal-content">
+    <h3>Edit Question</h3>
+    <div id="modalReading" style="display:none;">
+      <textarea id="editReadingText"></textarea>
+    </div>
+    <div id="modalVerbal" style="display:none;">
+      <input id="editVQ" placeholder="Question">
+      <input id="editO1" placeholder="Option1">
+      <input id="editO2" placeholder="Option2">
+      <input id="editO3" placeholder="Option3">
+      <input id="editO4" placeholder="Option4">
+      <select id="editCorrect">
+    <option value="">Select Correct Answer</option>
+    <option value="Option1">Option 1</option>
+    <option value="Option2">Option 2</option>
+    <option value="Option3">Option 3</option>
+    <option value="Option4">Option 4</option>
 </select>
+    </div>
+    <div id="modalInterview" style="display:none;">
+      <textarea id="editInterviewText"></textarea>
+    </div>
+    <button class="action add-btn" onclick="updateQuestion()">Update</button>
+    <button class="action delete-btn" onclick="closeModal()">Cancel</button>
+  </div>
 </div>
-
-<div id="modalInterview">
-<textarea id="editInterviewText"></textarea>
-</div>
-
-<button class="action add-btn" onclick="updateQuestion()">Update</button>
-<button class="action delete-btn" onclick="closeModal()">Cancel</button>
-</div>
-</div>
-
-<div class="notification" id="notify"></div>
 
 <script>
-
 if(sessionStorage.getItem("adminAuth")!=="true"){location.href="index.html";}
-
 const supabaseClient = supabase.createClient(
 "https://rmmgttfsqtgafkfmjztl.supabase.co",
 "sb_publishable_men_Rj_NvpjM_ZQeZc_kIA_pFS6VIcg"
@@ -132,147 +124,369 @@ const supabaseClient = supabase.createClient(
 
 let currentTable="", currentId="", currentType="";
 
-function notify(msg){
-let n=document.getElementById("notify")
-n.innerText=msg
-n.style.display="block"
-setTimeout(()=>n.style.display="none",2000)
-}
-
 function showTab(tab){
-document.getElementById("reading").style.display="none";
-document.getElementById("verbal").style.display="none";
-document.getElementById("interview").style.display="none";
-document.getElementById(tab).style.display="block";
-loadQuestions(tab);
+  document.getElementById("reading").style.display="none";
+  document.getElementById("verbal").style.display="none";
+  document.getElementById("interview").style.display="none";
+  document.getElementById(tab).style.display="block";
+  loadQuestions(tab);
 }
 
 async function loadQuestions(type){
-const {data}=await supabaseClient.from(type+"_questions").select("*");
-let list=document.getElementById(type+"List");
-list.innerHTML="";
-document.getElementById("counter").innerText=data.length+" Questions";
-
-data.forEach(q=>{
-list.innerHTML+=`
-<div class="question-box">
-${q.question}
-<br>
-<button class="action edit-btn" onclick="openModal('${type}_questions','${q.id}','${type}','${encodeURIComponent(JSON.stringify(q))}')">Edit</button>
-<button class="action delete-btn" onclick="deleteQuestion('${type}_questions','${q.id}')">Delete</button>
-</div>`
-})
+  const {data}=await supabaseClient.from(type+"_questions").select("*");
+  let list=document.getElementById(type+"List");
+  list.innerHTML="";
+  data.forEach(q=>{
+    list.innerHTML+=`
+      <div class="question-box">
+        ${q.question}
+        <br>
+        <button class="action edit-btn" onclick="openModal('${type}_questions','${q.id}','${type}','${encodeURIComponent(JSON.stringify(q))}')">Edit</button>
+        <button class="action delete-btn" onclick="deleteQuestion('${type}_questions','${q.id}')">Delete</button>
+      </div>`;
+  });
 }
 
-function filterQuestions(){
-let val=document.getElementById("searchBox").value.toLowerCase()
-document.querySelectorAll(".question-box").forEach(q=>{
-q.style.display=q.innerText.toLowerCase().includes(val)?"block":"none"
-})
+/* Add */
+async function addReading() {
+
+    const question = document.getElementById("readingQ").value.trim();
+
+    if (!question) {
+        alert("Please enter a reading passage.");
+        return;
+    }
+
+    const { error } = await supabaseClient
+        .from("reading_questions")
+        .insert([{ question }]);
+
+    if (error) {
+        console.error(error);
+        alert("Unable to add reading passage.");
+        return;
+    }
+
+    document.getElementById("readingQ").value = "";
+
+    alert("Reading passage added successfully!");
+
+    loadQuestions("reading");
 }
 
-async function addReading(){
-await supabaseClient.from("reading_questions").insert({question:readingQ.value})
-readingQ.value=""
-notify("Reading Question Added")
-loadQuestions("reading")
+async function addVerbal() {
+    const question = vQ.value.trim();
+    const option1 = o1.value.trim();
+    const option2 = o2.value.trim();
+    const option3 = o3.value.trim();
+    const option4 = o4.value.trim();
+    const correctAnswer = correct.value;
+
+    if (!question || !option1 || !option2 || !option3 || !option4 || !correctAnswer) {
+        alert("Please fill in all fields!");
+        return;
+    }
+
+    if (!["Option1", "Option2", "Option3", "Option4"].includes(correctAnswer)) {
+        alert("Please select a valid correct option!");
+        return;
+    }
+
+    const { data, error } = await supabaseClient
+        .from("verbal_questions")
+        .insert([{
+            question: question,
+            option1: option1,
+            option2: option2,
+            option3: option3,
+            option4: option4,
+            correct_option: correctAnswer
+        }]);
+
+    if (error) {
+        console.error("Error adding verbal question:", error);
+        alert("Failed to add verbal question: " + error.message);
+        return;
+    }
+
+    alert("Verbal question added successfully!");
+
+    vQ.value = "";
+    o1.value = "";
+    o2.value = "";
+    o3.value = "";
+    o4.value = "";
+    correct.value = "";
+
+    await loadQuestions("verbal");
+}
+async function addInterview() {
+    const question = interviewQ.value.trim();
+
+    if (!question) {
+        alert("Please enter an interview question!");
+        return;
+    }
+
+    const { data, error } = await supabaseClient
+        .from("interview_questions")
+        .insert([{
+            question: question
+        }]);
+
+    if (error) {
+        console.error("Error adding interview question:", error);
+        alert("Failed to add interview question: " + error.message);
+        return;
+    }
+
+    alert("Interview question added successfully!");
+
+    interviewQ.value = "";
+
+    await loadQuestions("interview");
 }
 
-async function addVerbal(){
-await supabaseClient.from("verbal_questions").insert({
-question:vQ.value,
-option1:o1.value,
-option2:o2.value,
-option3:o3.value,
-option4:o4.value,
-correct_option:correct.value
-})
-notify("Verbal Question Added")
-loadQuestions("verbal")
+
+async function updateQuestion() {
+
+    if (!currentTable || !currentId || !currentType) {
+        alert("No question selected for editing!");
+        return;
+    }
+
+    let updateData = {};
+
+    // Reading Question
+    if (currentType === "reading") {
+
+        const question = editReadingText.value.trim();
+
+        if (!question) {
+            alert("Please enter the reading question!");
+            return;
+        }
+
+        updateData = {
+            question: question
+        };
+    }
+
+    // Verbal Question
+    else if (currentType === "verbal") {
+
+        const question = editVQ.value.trim();
+        const option1 = editO1.value.trim();
+        const option2 = editO2.value.trim();
+        const option3 = editO3.value.trim();
+        const option4 = editO4.value.trim();
+        const correctAnswer = editCorrect.value;
+
+        if (!question || !option1 || !option2 || !option3 || !option4 || !correctAnswer) {
+            alert("Please fill in all verbal question fields!");
+            return;
+        }
+
+        if (!["Option1", "Option2", "Option3", "Option4"].includes(correctAnswer)) {
+            alert("Please select a valid correct option!");
+            return;
+        }
+
+        updateData = {
+            question: question,
+            option1: option1,
+            option2: option2,
+            option3: option3,
+            option4: option4,
+            correct_option: correctAnswer
+        };
+    }
+
+    // Interview Question
+    else if (currentType === "interview") {
+
+        const question = editInterviewText.value.trim();
+
+        if (!question) {
+            alert("Please enter the interview question!");
+            return;
+        }
+
+        updateData = {
+            question: question
+        };
+    }
+
+    else {
+        alert("Invalid question category!");
+        return;
+    }
+
+    const { data, error } = await supabaseClient
+        .from(currentTable)
+        .update(updateData)
+        .eq("id", currentId)
+        .select();
+
+    if (error) {
+        console.error("Error updating question:", error);
+        alert("Failed to update question: " + error.message);
+        return;
+    }
+
+    if (!data || data.length === 0) {
+        alert("Question was not updated. Check your Supabase permissions and question ID.");
+        return;
+    }
+
+    alert("Question updated successfully!");
+
+    // Close edit modal
+    document.getElementById("editModal").style.display = "none";
+
+    // Reset editing variables
+    currentTable = "";
+    currentId = "";
+    currentType = "";
+
+    // Refresh the appropriate question list
+    const type = updateData.option1 ? "verbal" :
+                 (updateData.question && currentTable === "reading_questions" ? "reading" : "interview");
+
+    // Refresh all three lists to avoid category mismatch
+    await Promise.all([
+        loadQuestions("reading"),
+        loadQuestions("verbal"),
+        loadQuestions("interview")
+    ]);
 }
 
-async function addInterview(){
-await supabaseClient.from("interview_questions").insert({question:interviewQ.value})
-interviewQ.value=""
-notify("Interview Question Added")
-loadQuestions("interview")
+
+async function deleteQuestion(table, id) {
+
+    if (!table || !id) {
+        alert("Invalid question details!");
+        return;
+    }
+
+    const confirmDelete = confirm(
+        "Are you sure you want to delete this question?"
+    );
+
+    if (!confirmDelete) {
+        return;
+    }
+
+    const { data, error } = await supabaseClient
+        .from(table)
+        .delete()
+        .eq("id", id)
+        .select();
+
+    if (error) {
+        console.error("Error deleting question:", error);
+        alert("Failed to delete question: " + error.message);
+        return;
+    }
+
+    if (!data || data.length === 0) {
+        alert("Question was not deleted. Check your Supabase permissions and question ID.");
+        return;
+    }
+
+    alert("Question deleted successfully!");
+
+    // Refresh the relevant table
+    if (table === "reading_questions") {
+        await loadQuestions("reading");
+    }
+    else if (table === "verbal_questions") {
+        await loadQuestions("verbal");
+    }
+    else if (table === "interview_questions") {
+        await loadQuestions("interview");
+    }
+    else {
+        alert("Unknown question category!");
+    }
 }
 
-function openModal(table,id,type,qStr){
-currentTable=table
-currentId=id
-currentType=type
 
-const qObj=JSON.parse(decodeURIComponent(qStr))
+/* Open Modal */
 
-if(type=="reading") editReadingText.value=qObj.question
-if(type=="interview") editInterviewText.value=qObj.question
+/* Open Modal */
+function openModal(table, id, type, qStr) {
 
-if(type=="verbal"){
-editVQ.value=qObj.question
-editO1.value=qObj.option1
-editO2.value=qObj.option2
-editO3.value=qObj.option3
-editO4.value=qObj.option4
-editCorrect.value=qObj.correct_option
+    currentTable = table;
+    currentId = id;
+    currentType = type;
+
+    // Hide all category modals first
+    document.getElementById("modalReading").style.display = "none";
+    document.getElementById("modalVerbal").style.display = "none";
+    document.getElementById("modalInterview").style.display = "none";
+
+    try {
+        // Decode and parse question data
+        const qObj = JSON.parse(decodeURIComponent(qStr));
+
+        if (type === "reading") {
+
+            document.getElementById("modalReading").style.display = "block";
+            document.getElementById("editReadingText").value = qObj.question || "";
+
+        } else if (type === "verbal") {
+
+            document.getElementById("modalVerbal").style.display = "block";
+
+            document.getElementById("editVQ").value = qObj.question || "";
+            document.getElementById("editO1").value = qObj.option1 || "";
+            document.getElementById("editO2").value = qObj.option2 || "";
+            document.getElementById("editO3").value = qObj.option3 || "";
+            document.getElementById("editO4").value = qObj.option4 || "";
+            document.getElementById("editCorrect").value = qObj.correct_option || "";
+
+        } else if (type === "interview") {
+
+            document.getElementById("modalInterview").style.display = "block";
+            document.getElementById("editInterviewText").value = qObj.question || "";
+
+        } else {
+
+            alert("Invalid question type!");
+            return;
+        }
+
+        // Display main edit modal
+        document.getElementById("editModal").style.display = "flex";
+
+    } catch (error) {
+        console.error("Error opening edit modal:", error);
+        alert("Unable to load question details!");
+    }
 }
 
-editModal.style.display="flex"
+
+/* Close Modal */
+function closeModal() {
+
+    document.getElementById("editModal").style.display = "none";
+
+    currentTable = "";
+    currentId = "";
+    currentType = "";
 }
 
-function closeModal(){editModal.style.display="none"}
 
-async function updateQuestion(){
 
-if(currentType=="reading"){
-await supabaseClient.from(currentTable)
-.update({question:editReadingText.value})
-.eq("id",currentId)
-}
+function logout(){sessionStorage.removeItem("adminAuth"); location.href="index.html";}
 
-if(currentType=="interview"){
-await supabaseClient.from(currentTable)
-.update({question:editInterviewText.value})
-.eq("id",currentId)
-}
+showTab("reading");
 
-if(currentType=="verbal"){
-await supabaseClient.from(currentTable)
-.update({
-question:editVQ.value,
-option1:editO1.value,
-option2:editO2.value,
-option3:editO3.value,
-option4:editO4.value,
-correct_option:editCorrect.value
-})
-.eq("id",currentId)
-}
-
-notify("Question Updated")
-closeModal()
-showTab(currentType)
-}
-
-async function deleteQuestion(table,id){
-if(confirm("Delete this question?")){
-await supabaseClient.from(table).delete().eq("id",id)
-notify("Question Deleted")
-showTab(table.replace("_questions",""))
-}
-}
-
-function logout(){
-sessionStorage.removeItem("adminAuth")
-location.href="index.html"
-}
-
-showTab("reading")
-
-particlesJS("particles-js",{
-particles:{number:{value:80},size:{value:3},move:{speed:2},line_linked:{enable:true}}
-})
-
+/* Particles */
+particlesJS("particles-js", {particles:{number:{value:80}, size:{value:3}, move:{speed:2}, line_linked:{enable:true}}});
 </script>
+
+
 </body>
 </html>
